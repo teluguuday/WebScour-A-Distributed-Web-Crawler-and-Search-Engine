@@ -1,0 +1,23 @@
+pages/
+
+# Indexing outputs
+inverted_index.json
+idf.json
+bm25_corpus.json
+stats.json
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Virtual environments
+venv/
+env/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Large datasets
+*.log
+*.tmp

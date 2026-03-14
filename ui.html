@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WebScour — Search Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:       #0a0a0f;
+    --surface:  #111118;
+    --border:   #1e1e2e;
+    --accent:   #00e5ff;
+    --accent2:  #7c3aed;
+    --warn:     #f59e0b;
+    --danger:   #ef4444;
+    --success:  #10b981;
+    --text:     #e2e8f0;
+    --muted:    #64748b;
+    --mono:     'Space Mono', monospace;
+    --sans:     'Syne', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Grid noise texture overlay ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg width='60' height='60' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M0 0h1v1H0z' fill='%2300e5ff' fill-opacity='.015'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+  }
+
+  /* ── Header ── */
+  header {
+    position: relative; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1.25rem 2rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(10,10,15,0.95);
+    backdrop-filter: blur(12px);
+  }
+
+  .logo {
+    font-family: var(--sans);
+    font-weight: 800;
+    font-size: 1.4rem;
+    letter-spacing: -0.02em;
+    color: var(--text);
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+
+  .logo span {
+    color: var(--accent);
+    font-size: 1.6rem;
+  }
+
+  .logo-tag {
+    font-family: var(--mono);
+    font-size: 0.55rem;
+    color: var(--muted);
+    background: var(--border);
+    padding: 2px 6px;
+    border-radius: 3px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  .header-status {
+    display: flex; gap: 1rem; align-items: center;
+  }
+
+  .status-pill {
+    display: flex; align-items: center; gap: 5px;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+  }
+
+  .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    animation: pulse 2s infinite;
+  }
+  .dot.green  { background: var(--success); box-shadow: 0 0 6px var(--success); }
+  .dot.yellow { background: var(--warn);    box-shadow: 0 0 6px var(--warn); }
+  .dot.red    { background: var(--danger);  box-shadow: 0 0 6px var(--danger); }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: 0.4; }
+  }
+
+  /* ── Layout ── */
+  .layout {
+    position: relative; z-index: 1;
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    grid-template-rows: auto 1fr;
+    min-height: calc(100vh - 65px);
+  }
+
+  /* ── Search Pane ── */
+  .search-pane {
+    padding: 2.5rem 2.5rem 2rem;
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 2rem;
+  }
+
+  .search-hero {
+    display: flex; flex-direction: column; gap: 1rem;
+  }
+
+  .search-title {
+    font-size: 0.7rem;
+    font-family: var(--mono);
+    color: var(--accent);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    opacity: 0.8;
+  }
+
+  .search-bar {
+    display: flex; gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--surface);
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+
+  .search-bar:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), 0 0 20px rgba(0,229,255,0.08);
+  }
+
+  #query {
+    flex: 1;
+    padding: 1rem 1.25rem;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 1rem;
+    outline: none;
+  }
+
+  #query::placeholder { color: var(--muted); }
+
+  .mode-select {
+    padding: 0 0.75rem;
+    background: var(--border);
+    border: none;
+    border-left: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    cursor: pointer;
+    outline: none;
+    letter-spacing: 0.05em;
+  }
+
+  #search-btn {
+    padding: 0 1.5rem;
+    background: var(--accent);
+    border: none;
+    color: var(--bg);
+    font-family: var(--sans);
+    font-weight: 600;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+    display: flex; align-items: center; gap: 6px;
+  }
+
+  #search-btn:hover  { background: #33eeff; }
+  #search-btn:active { transform: scale(0.98); }
+
+  /* ── Query Meta ── */
+  .query-meta {
+    display: flex; align-items: center; gap: 1rem;
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--muted);
+  }
+
+  .query-meta .count {
+    color: var(--accent);
+    font-weight: 700;
+  }
+
+  .query-meta .time {
+    color: var(--muted);
+  }
+
+  /* ── Results ── */
+  #results { display: flex; flex-direction: column; gap: 1px; }
+
+  .result-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    transition: border-color 0.2s, transform 0.15s;
+    cursor: pointer;
+    text-decoration: none;
+    display: block;
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 0.6rem;
+    animation: slideIn 0.3s ease both;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .result-card:hover {
+    border-color: rgba(0,229,255,0.3);
+    transform: translateX(3px);
+  }
+
+  .result-card::before {
+    content: '';
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent2);
+    opacity: 0;
+    transition: opacity 0.2s;
+    border-radius: 3px 0 0 3px;
+  }
+
+  .result-card:hover::before { opacity: 1; }
+
+  .result-rank {
+    position: absolute; top: 1rem; right: 1.25rem;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--border);
+    font-weight: 700;
+  }
+
+  .result-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 0.3rem;
+    padding-right: 3rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .result-url {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--success);
+    margin-bottom: 0.6rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .result-snippet {
+    font-size: 0.8rem;
+    color: var(--muted);
+    line-height: 1.6;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .result-footer {
+    display: flex; gap: 1rem; margin-top: 0.75rem;
+    align-items: center;
+  }
+
+  .score-bar-wrap {
+    flex: 1;
+    height: 3px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .score-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    border-radius: 2px;
+    transition: width 0.5s ease;
+  }
+
+  .score-label {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .word-count-tag {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    background: var(--border);
+    padding: 2px 7px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  /* ── Empty / Loading States ── */
+  .state-box {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 0.75rem;
+    padding: 4rem 2rem;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .state-box svg { opacity: 0.3; }
+
+  .state-box p {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.05em;
+  }
+
+  .spinner {
+    width: 28px; height: 28px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin: 0 auto;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Dashboard Sidebar ── */
+  .sidebar {
+    padding: 1.75rem 1.5rem;
+    display: flex; flex-direction: column; gap: 1.5rem;
+    overflow-y: auto;
+  }
+
+  .sidebar-section { display: flex; flex-direction: column; gap: 0.75rem; }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.6rem;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.9rem;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+
+  .stat-value {
+    font-family: var(--mono);
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+  }
+
+  .stat-value.accent  { color: var(--accent); }
+  .stat-value.success { color: var(--success); }
+  .stat-value.warn    { color: var(--warn); }
+  .stat-value.danger  { color: var(--danger); }
+
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 0.58rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  /* ── Progress Bars ── */
+  .progress-item { display: flex; flex-direction: column; gap: 6px; }
+
+  .progress-header {
+    display: flex; justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+  }
+
+  .progress-track {
+    height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--accent2), var(--accent));
+    transition: width 0.8s ease;
+  }
+
+  /* ── Badges ── */
+  .badge-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+  .badge {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    padding: 3px 8px;
+    border-radius: 4px;
+    border: 1px solid;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+  }
+
+  .badge.on  { border-color: var(--success); color: var(--success); }
+  .badge.off { border-color: var(--muted);   color: var(--muted);   }
+
+  /* ── Index Log ── */
+  .log-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.75rem;
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    line-height: 1.8;
+    max-height: 140px;
+    overflow-y: auto;
+  }
+
+  .log-line .key   { color: var(--accent); }
+  .log-line .val   { color: var(--text); }
+
+  /* ── Refresh button ── */
+  .btn-ghost {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    padding: 6px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    letter-spacing: 0.05em;
+    transition: border-color 0.2s, color 0.2s;
+    align-self: flex-start;
+  }
+
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ── Scrollbar ── */
+  ::-webkit-scrollbar { width: 4px; height: 4px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+    .sidebar { border-top: 1px solid var(--border); }
+    .search-pane { border-right: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header>
+  <div class="logo">
+    <span>◈</span>
+    WebScour
+    <div class="logo-tag">v2.0</div>
+  </div>
+  <div class="header-status">
+    <div class="status-pill" id="api-status-pill">
+      <div class="dot" id="api-dot"></div>
+      <span id="api-status-text">checking api…</span>
+    </div>
+    <div class="status-pill">
+      <div class="dot green"></div>
+      <span>bm25 + tfidf</span>
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- ── Search Pane ── -->
+  <main class="search-pane">
+    <div class="search-hero">
+      <div class="search-title">// distributed search engine</div>
+      <div class="search-bar">
+        <input type="text" id="query" placeholder="search indexed pages…" autocomplete="off" />
+        <select class="mode-select" id="mode-select">
+          <option value="hybrid">HYBRID</option>
+          <option value="bm25">BM25</option>
+          <option value="tfidf">TF-IDF</option>
+        </select>
+        <select class="mode-select" id="topk-select" onchange="handleTopkChange(this.value)">
+            <option value="10">TOP 10</option>
+            <option value="20">TOP 20</option>
+            <option value="30">TOP 30</option>
+            <option value="50">TOP 50</option>
+            <option value="custom">CUSTOM</option>
+        </select>
+            <input
+            type="number"
+            id="topk-custom"
+            min="1"
+            max="500"
+            placeholder="limit"
+            style="display:none; width:70px; padding:0 0.5rem; background:var(--surface);
+                    border:none; border-left:1px solid var(--border); color:var(--text);
+                    font-family:var(--mono); font-size:0.7rem; outline:none;"
+            />
+        <button id="search-btn" onclick="runSearch()">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          SEARCH
+        </button>
+      </div>
+      <div class="query-meta" id="query-meta" style="display:none">
+        <span>Found <span class="count" id="result-count">0</span> results</span>
+        <span class="time" id="query-time"></span>
+        <span id="mode-label"></span>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="results-container">
+      <div class="state-box" id="empty-state">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
+          <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <p>enter a query to search<br>across indexed pages</p>
+      </div>
+      <div id="results"></div>
+    </div>
+  </main>
+
+  <!-- ── Dashboard Sidebar ── -->
+  <aside class="sidebar">
+
+    <!-- Index Stats -->
+    <div class="sidebar-section">
+      <div class="section-label">index stats</div>
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-value accent" id="s-docs">—</div>
+          <div class="stat-label">documents</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value" id="s-terms">—</div>
+          <div class="stat-label">unique terms</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value success" id="s-crawled">—</div>
+          <div class="stat-label">pages crawled</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value warn" id="s-errors">—</div>
+          <div class="stat-label">errors</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Crawler Progress -->
+    <div class="sidebar-section">
+      <div class="section-label">crawler activity</div>
+      <div class="progress-item">
+        <div class="progress-header">
+          <span>pages crawled / limit</span>
+          <span id="prog-pages-label">0 / 500</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="prog-pages" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="progress-item" style="margin-top:0.5rem">
+        <div class="progress-header">
+          <span>links discovered</span>
+          <span id="prog-links-label">0</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="background: linear-gradient(90deg, #7c3aed, #a855f7); width:100%"></div>
+        </div>
+      </div>
+      <div class="progress-item" style="margin-top:0.5rem">
+        <div class="progress-header">
+          <span>data downloaded</span>
+          <span id="s-bytes">0 KB</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="background: linear-gradient(90deg, #059669, #10b981);" id="prog-bytes" style="width:50%"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Engine Features -->
+    <div class="sidebar-section">
+      <div class="section-label">engine features</div>
+      <div class="badge-row" id="feature-badges">
+        <span class="badge off" id="b-bm25">BM25</span>
+        <span class="badge off" id="b-stem">Stemming</span>
+        <span class="badge on">TF-IDF</span>
+        <span class="badge on">Redis Dedup</span>
+        <span class="badge on">Depth Limit</span>
+        <span class="badge on">Snippets</span>
+        <span class="badge on">CORS</span>
+        <span class="badge on">RabbitMQ</span>
+      </div>
+    </div>
+
+    <!-- Index Log -->
+    <div class="sidebar-section">
+      <div class="section-label">index metadata</div>
+      <div class="log-box" id="index-log">
+        <div class="log-line"><span class="key">status</span> <span class="val">loading…</span></div>
+      </div>
+    </div>
+
+    <button class="btn-ghost" onclick="loadStats()">↻ refresh stats</button>
+  </aside>
+
+</div>
+
+<script>
+const API = "http://127.0.0.1:8000";
+
+// ── API Health Check ──────────────────────────────────────────────────────────
+async function checkHealth() {
+  const dot  = document.getElementById("api-dot");
+  const text = document.getElementById("api-status-text");
+  try {
+    const r = await fetch(`${API}/health`, { signal: AbortSignal.timeout(3000) });
+    if (r.ok) {
+      dot.className  = "dot green";
+      text.textContent = "api online";
+    } else {
+      throw new Error();
+    }
+  } catch {
+    dot.className  = "dot red";
+    text.textContent = "api offline";
+  }
+}
+
+// ── Stats ─────────────────────────────────────────────────────────────────────
+async function loadStats() {
+  try {
+    const r = await fetch(`${API}/stats`);
+    const d = await r.json();
+
+    const idx = d.index;
+    const crw = d.crawler;
+
+    set("s-docs",  fmt(idx.total_documents));
+    set("s-terms", fmt(idx.unique_terms));
+    set("s-crawled", fmt(crw.pages_crawled));
+    set("s-errors", crw.errors > 0 ? crw.errors : "0");
+    if (crw.errors > 0) document.getElementById("s-errors").classList.add("danger");
+
+    // Progress bar
+    const pct = Math.min((crw.pages_crawled / 500) * 100, 100);
+    document.getElementById("prog-pages").style.width = pct + "%";
+    document.getElementById("prog-pages-label").textContent = `${crw.pages_crawled} / 500`;
+    document.getElementById("prog-links-label").textContent = fmt(crw.links_discovered);
+
+    const bytes = crw.bytes_downloaded;
+    document.getElementById("s-bytes").textContent = bytes > 1048576
+      ? (bytes / 1048576).toFixed(1) + " MB"
+      : (bytes / 1024).toFixed(0) + " KB";
+
+    // Feature badges
+    document.getElementById("b-bm25").className = "badge " + (idx.bm25_active ? "on" : "off");
+    document.getElementById("b-stem").className = "badge " + (idx.stemming_active ? "on" : "off");
+
+    // Log box
+    const log = document.getElementById("index-log");
+    log.innerHTML = [
+      ["indexed_at",  idx.indexed_at   || "not yet indexed"],
+      ["total_docs",  idx.total_documents],
+      ["unique_terms",idx.unique_terms],
+      ["bm25",        idx.bm25_active   ? "active" : "inactive"],
+      ["stemming",    idx.stemming_active ? "active" : "inactive"],
+      ["unique_urls", crw.unique_urls_seen],
+    ].map(([k,v]) => `<div class="log-line"><span class="key">${k}&nbsp;</span><span class="val">${v}</span></div>`).join("");
+
+  } catch {
+    document.getElementById("index-log").innerHTML =
+      '<div class="log-line"><span class="val" style="color:var(--danger)">could not reach api</span></div>';
+  }
+}
+
+// ── Search ────────────────────────────────────────────────────────────────────
+async function runSearch() {
+  const q    = document.getElementById("query").value.trim();
+  const mode = document.getElementById("mode-select").value;
+  if (!q) return;
+
+  const container = document.getElementById("results");
+  const emptyState = document.getElementById("empty-state");
+  const meta       = document.getElementById("query-meta");
+
+  emptyState.style.display = "none";
+  container.innerHTML = '<div class="state-box"><div class="spinner"></div><p style="margin-top:1rem">searching…</p></div>';
+  meta.style.display = "none";
+
+  const t0 = performance.now();
+  try {
+    const topkSelect = document.getElementById("topk-select").value;
+    const topkCustom = document.getElementById("topk-custom").value;
+    const topk = topkSelect === "custom" ? (parseInt(topkCustom) || 10) : topkSelect;
+    const r = await fetch(`${API}/search?q=${encodeURIComponent(q)}&mode=${mode}&top_k=${topk}`);
+    const d = await r.json();
+    const ms = (performance.now() - t0).toFixed(0);
+
+    set("result-count", d.count);
+    if (parseInt(topk) > d.count) {
+        document.getElementById("result-count").style.color = "var(--warn)";
+    } else {
+        document.getElementById("result-count").style.color = "var(--accent)";
+    }
+    set("query-time",  `${ms}ms`);
+    set("mode-label",  `[${mode.toUpperCase()}]`);
+    meta.style.display = "flex";
+
+    if (!d.results || d.results.length === 0) {
+      container.innerHTML = '<div class="state-box"><p>no results found for this query</p></div>';
+      return;
+    }
+
+    const maxScore = Math.max(...d.results.map(r => r.score));
+    container.innerHTML = "";
+
+    d.results.forEach((item, i) => {
+      const pct = maxScore > 0 ? (item.score / maxScore * 100).toFixed(1) : 0;
+      const card = document.createElement("a");
+      card.className = "result-card";
+      card.href = item.url || "#";
+      card.target = "_blank";
+      card.rel = "noopener";
+      card.style.animationDelay = `${i * 40}ms`;
+      card.innerHTML = `
+        <div class="result-rank">#${i+1}</div>
+        <div class="result-title">${esc(item.title || item.document)}</div>
+        <div class="result-url">${esc(item.url || item.document)}</div>
+        <div class="result-snippet">${esc(item.snippet)}</div>
+        <div class="result-footer">
+          <div class="score-bar-wrap"><div class="score-bar" style="width:${pct}%"></div></div>
+          <div class="score-label">${item.score.toFixed(4)}</div>
+          <div class="word-count-tag">${fmt(item.word_count)}w</div>
+        </div>`;
+      container.appendChild(card);
+    });
+
+  } catch(e) {
+    container.innerHTML = '<div class="state-box"><p style="color:var(--danger)">search api unreachable<br>start the API with uvicorn</p></div>';
+  }
+}
+
+// ── Utils ─────────────────────────────────────────────────────────────────────
+function set(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+function fmt(n) {
+  return n != null ? Number(n).toLocaleString() : "—";
+}
+
+function esc(str) {
+  if (!str) return "";
+  return String(str)
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;")
+    .replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+}
+
+function handleTopkChange(val) {
+  const customInput = document.getElementById("topk-custom");
+  customInput.style.display = val === "custom" ? "block" : "none";
+}
+
+// ── Keyboard ─────────────────────────────────────────────────────────────────
+document.getElementById("query").addEventListener("keydown", e => {
+  if (e.key === "Enter") runSearch();
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+checkHealth();
+loadStats();
+setInterval(loadStats, 10000);   // auto-refresh stats every 10s
+</script>
+</body>
+</html>
